@@ -297,6 +297,10 @@ static int g_invert_x;  // зеркалить поворот камеры по �
 static float g_cam_pend_x, g_cam_pend_y;   // отсчётов мыши накоплено с прошлого кадра
 static float g_cam_mx, g_cam_my;           // дробные остатки отсчётов
 static int g_cam_sent_x, g_cam_sent_y;     // что ушло в игру в этом кадре (для [cam])
+// Сколько отсчётов камеры ушло в игру за всю сессию и в скольких кадрах. Снимок одного кадра («sent»)
+// на десятисекундной отметке почти всегда 0 — по нему нельзя понять, работает камера или нет.
+static float g_cam_total_x, g_cam_total_y;
+static unsigned g_cam_frames;
 static u32 g_cam_last_touch;               // когда палец последний раз двигал камеру
 
 // Камера одна на всё: отсчёты мыши (палец и правый стик геймпада). [Pad] CameraMode остаётся в файле настроек
@@ -1659,8 +1663,10 @@ static void diag_tick(void)
     int x = 0, y = 0;
     int ready = d3d8_window_to_target(0.5f, 0.5f, &x, &y);
     {  // камера: сколько отсчётов мыши накоплено и сколько ушло — по этому видно, доходит ли жест до игры
-        fprintf(stderr, "[cam] pend=%.0f/%.0f sent=%d/%d sens=%.2f counts/height=%.0f\n",
+        // total — сколько отсчётов камеры ушло в игру за сессию и в скольких кадрах (0/0/0 = камера не работает)
+        fprintf(stderr, "[cam] pend=%.0f/%.0f sent=%d/%d total=%.0f/%.0f frames=%u sens=%.2f counts/height=%.0f\n",
                 (double)g_cam_pend_x, (double)g_cam_pend_y, g_cam_sent_x, g_cam_sent_y,
+                (double)g_cam_total_x, (double)g_cam_total_y, g_cam_frames,
                 (double)atomic_load_explicit(&g_look_sens, memory_order_relaxed),
                 (double)CAM_COUNTS_PER_HEIGHT);
     }
@@ -1706,8 +1712,12 @@ static void cam_tick(float dt, float *axy, float *axp)
     else if (cy < -(int)CAM_COUNTS_SAFE) cy = -(int)CAM_COUNTS_SAFE;
     g_cam_sent_x = cx;
     g_cam_sent_y = cy;
-    if (cx || cy)
+    if (cx || cy) {
+        g_cam_total_x += (float)cx;
+        g_cam_total_y += (float)cy;
+        g_cam_frames++;
         dinput8_mouse_move(cx, cy, 0);
+    }
 }
 
 static void touch_tick(void)

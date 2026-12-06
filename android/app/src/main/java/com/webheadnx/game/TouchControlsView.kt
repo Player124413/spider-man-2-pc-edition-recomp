@@ -81,14 +81,18 @@ class TouchControlsView(ctx: Context, private val settings: Settings, val editMo
 
     // Камера пальцем — как мышь в ПК-версии (и как в порте Shrek 2): палец тянет камеру ровно на столько,
     // на сколько сам сдвинулся, без стика, мёртвой зоны и «скорости от отклонения». Тянуть можно с любого места
-    // свободного экрана; кнопки и стики перехватывают касание первыми, поэтому большим пальцем камера крутится
-    // рядом с ними. Смещение за событие уходит в SnxNative.look (мышь DirectInput), а не в ось джойстика.
+    // свободного экрана, кроме круга ходового стика; кнопки перехватывают касание первыми, поэтому большим
+    // пальцем камера крутится рядом с ними. Смещение за событие уходит в SnxNative.look (мышь DirectInput), а не в ось джойстика.
     private var lookPointer = -1
-    // Где можно начинать жест камеры: свободная правая часть экрана. Левая половина — зона ходового стика,
-    // и случайное касание рядом с ним больше не крутит камеру. Если ходового стика в раскладке нет — можно везде.
-    private fun lookAllowedAt(x: Float): Boolean {
-        val hasMoveStick = controls.any { it.visible && it.kind == Kind.STICK && !it.rightStick && !it.floating }
-        return !hasMoveStick || x > w() * 0.45f
+    // Где можно начинать жест камеры: везде, кроме круга ходового стика (с запасом 1.6 радиуса — тем же, с
+    // которым стик ловит палец). Раньше камеру отрезала жёсткая «правая половина экрана» (x > 0.45w), и любой
+    // жест, начатый левее, просто не работал — на телефоне это выглядело как «камера не крутится».
+    private fun lookAllowedAt(x: Float, y: Float): Boolean {
+        for (c in controls) {
+            if (!c.visible || c.kind != Kind.STICK || c.rightStick) continue
+            if (hypot(x - cx(c), y - cy(c)) < radius(c) * 1.6f) return false
+        }
+        return true
     }
 
     private class StickState(var pointer: Int = -1, var cx: Float = 0f, var cy: Float = 0f, var vx: Float = 0f, var vy: Float = 0f)
@@ -403,16 +407,19 @@ class TouchControlsView(ctx: Context, private val settings: Settings, val editMo
 
     private fun move(id: Int, x: Float, y: Float) {
         val f = fingers[id] ?: return
-        if (f.bind == Bind.NONE && hypot(x - f.startX, y - f.startY) > 24f * density) {
+        // Порог начала жеста камеры меньше порога тапа (24 dp): короткий взмах большим пальцем — уже камера.
+        // С прежними 24 dp такие взмахи не давали ни камеры (жест не начинался), ни щелчка (палец ушёл дальше
+        // порога тапа) — на телефоне это выглядело как «камера не работает».
+        if (f.bind == Bind.NONE && hypot(x - f.startX, y - f.startY) > 12f * density) {
             // Палец поехал — значит это не тап. В настоящем GUI-меню (экраны настроек) драг двигает курсор
             // и тянет ползунки, в остальных случаях это камера.
             when {
                 hiddenByMenu -> f.bind = Bind.MENU_TAP
-                lookAllowedAt(x) && lookPointer < 0 -> {
+                lookAllowedAt(x, y) && lookPointer < 0 -> {
                     f.bind = Bind.LOOK
                     lookPointer = id
                 }
-                else -> f.bind = Bind.IGNORE  // левая половина (зона стика) или второй палец — не камера
+                else -> f.bind = Bind.IGNORE  // начал на круге ходового стика или второй палец — не камера
             }
         }
         when (f.bind) {
