@@ -1741,7 +1741,11 @@ static void touch_tick(void)
     }
     g_ntouch_keys = 0;
     pthread_mutex_unlock(&g_touch_lock);
-    if (g_input_frozen)  // меню игры: камера не крутится — накопленные отсчёты снимаем
+    // Камеру снимаем только когда на экране настоящее GUI-меню (тогда драг пальцем — курсор, и отсчётов камеры
+    // и так нет). Режим «Меню» порта (кнопка на экране, защёлка) камеру больше не отключает: застрявший режим
+    // оставлял геймплей без камеры, хотя герой продолжал идти клавишами экранного стика — «камера работает,
+    // потом перестаёт».
+    if (g_touch_menu)
         g_cam_pend_x = g_cam_pend_y = 0.0f;
     int x, y;
     g_touch_ready = d3d8_window_to_target(0.5f, 0.5f, &x, &y);
@@ -1903,6 +1907,10 @@ void input_tick(void)
         dinput8_joy(ax, (g_joy_buttons | g_joy_latch) & 0xFFF, pov_of[g_joy_buttons >> 16 & 15]);
         g_joy_latch = 0;
         return;
+    }
+    if (!g_touch_menu) {  // режим меню порта не отключает камеру пальцем (см. touch_tick)
+        float cam_y = 0.0f, cam_p = 0.0f;
+        cam_tick(dt, &cam_y, &cam_p);
     }
     pad_walk(0.0f, 0.0f);  // меню: клавиши хода отпущены, ввод игры заморожен
     static const float zero[6];

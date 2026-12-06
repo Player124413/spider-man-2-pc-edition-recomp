@@ -178,6 +178,9 @@ class GameActivity : SDLActivity(), InputManager.InputDeviceListener, DisplayMan
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        // Потеря фокуса (шторка, системный диалог, свёрнутое окно) может съесть ACTION_UP: палец «залипает»
+        // нажатым, и жест камеры больше не начинается — «камера работает, потом перестаёт». Отпускаем всё.
+        if (!hasFocus) touch?.releaseAll()
         if (hasFocus) {
             immersive()
             setSurfaceFrameRate()
